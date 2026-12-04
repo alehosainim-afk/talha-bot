@@ -559,6 +559,28 @@ logging.basicConfig(
 logger = logging.getLogger("legacy-skins-bot")
 
 
+# discord.py >= 2.6 verpackt Eingabefelder in discord.ui.Label, ältere Versionen
+# brauchen das Feld "label" direkt am TextInput. Dieser Code läuft mit beiden.
+HAS_UI_LABEL = hasattr(discord.ui, "Label")
+INPUT_KW: dict[str, Any] = {} if HAS_UI_LABEL else {"label": "Eingabe"}
+
+
+def add_labeled(modal: discord.ui.Modal, text: str, component: discord.ui.TextInput) -> None:
+    if HAS_UI_LABEL:
+        modal.add_item(discord.ui.Label(text=text, component=component))
+    else:
+        component.label = text[:45]
+        modal.add_item(component)
+
+
+def panel_banner_file() -> discord.File | None:
+    if not PANEL_BANNER_PATH.exists():
+        logger.warning("%s fehlt, das Panel wird ohne Bild gesendet.", PANEL_BANNER_PATH.name)
+        return None
+    return discord.File(PANEL_BANNER_PATH, filename="legacy-skins-banner.png")
+
+
+
 @dataclass(frozen=True)
 class TicketMetadata:
     creator_id: int
@@ -858,35 +880,23 @@ class TicketOrderModal(discord.ui.Modal):
     def __init__(self) -> None:
         super().__init__(title="Legacy Skins · Kaufanfrage")
         self.pack = discord.ui.TextInput(
+            **INPUT_KW,
             required=True,
             max_length=500,
         )
         self.payment_method = discord.ui.TextInput(
+            **INPUT_KW,
             required=True,
             max_length=500,
         )
         self.platform = discord.ui.TextInput(
+            **INPUT_KW,
             required=True,
             max_length=500,
         )
-        self.add_item(
-            discord.ui.Label(
-                text="Welches Pack möchten sie kaufen?",
-                component=self.pack,
-            )
-        )
-        self.add_item(
-            discord.ui.Label(
-                text="Mit welcher Zahlungsmethode zahlen sie?",
-                component=self.payment_method,
-            )
-        )
-        self.add_item(
-            discord.ui.Label(
-                text="Auf welcher Plattform spielen sie?",
-                component=self.platform,
-            )
-        )
+        add_labeled(self, "Welches Pack möchten sie kaufen?", self.pack)
+        add_labeled(self, "Mit welcher Zahlungsmethode zahlen sie?", self.payment_method)
+        add_labeled(self, "Auf welcher Plattform spielen sie?", self.platform)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await submit_ticket_request(
@@ -914,16 +924,12 @@ class SupportRequestModal(discord.ui.Modal):
     def __init__(self) -> None:
         super().__init__(title="Legacy Skins · Support")
         self.problem = discord.ui.TextInput(
+            **INPUT_KW,
             style=discord.TextStyle.paragraph,
             required=True,
             max_length=1000,
         )
-        self.add_item(
-            discord.ui.Label(
-                text="Beschreiben sie ihr Problem.",
-                component=self.problem,
-            )
-        )
+        add_labeled(self, "Beschreiben sie ihr Problem.", self.problem)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await submit_ticket_request(
@@ -943,16 +949,12 @@ class QuestionRequestModal(discord.ui.Modal):
     def __init__(self) -> None:
         super().__init__(title="Legacy Skins · Frage")
         self.question = discord.ui.TextInput(
+            **INPUT_KW,
             style=discord.TextStyle.paragraph,
             required=True,
             max_length=1000,
         )
-        self.add_item(
-            discord.ui.Label(
-                text="Welche frage hätten sie?",
-                component=self.question,
-            )
-        )
+        add_labeled(self, "Welche frage hätten sie?", self.question)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await submit_ticket_request(
@@ -1342,11 +1344,13 @@ async def post_panel(ctx: commands.Context[TicketBot]) -> None:
         description=PANEL_DESCRIPTION,
         color=discord.Color.blurple(),
     )
-    panel.set_image(url="attachment://legacy-skins-banner.png")
+    banner = panel_banner_file()
+    if banner is not None:
+        panel.set_image(url="attachment://legacy-skins-banner.png")
     await ctx.send(
         embed=panel,
         view=TicketPanelView(),
-        file=discord.File(PANEL_BANNER_PATH, filename="legacy-skins-banner.png"),
+        **({"file": banner} if banner is not None else {}),
     )
 
 
@@ -1368,11 +1372,13 @@ async def post_support_panel(ctx: commands.Context[TicketBot]) -> None:
         description=SUPPORT_PANEL_DESCRIPTION,
         color=discord.Color.blurple(),
     )
-    panel.set_image(url="attachment://legacy-skins-banner.png")
+    banner = panel_banner_file()
+    if banner is not None:
+        panel.set_image(url="attachment://legacy-skins-banner.png")
     await ctx.send(
         embed=panel,
         view=SupportPanelView(),
-        file=discord.File(PANEL_BANNER_PATH, filename="legacy-skins-banner.png"),
+        **({"file": banner} if banner is not None else {}),
     )
 
 
@@ -1637,7 +1643,7 @@ async def on_message(message: discord.Message) -> None:
         and contains_link(message.content)
     ):
         try:
-            await message.delete(reason="Links sind auf diesem Server nicht erlaubt.")
+            await message.delete()
         except discord.NotFound:
             pass
         except discord.Forbidden:
