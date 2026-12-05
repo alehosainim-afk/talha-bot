@@ -574,10 +574,13 @@ def add_labeled(modal: discord.ui.Modal, text: str, component: discord.ui.TextIn
 
 
 def panel_banner_file() -> discord.File | None:
-    if not PANEL_BANNER_PATH.exists():
-        logger.warning("%s fehlt, das Panel wird ohne Bild gesendet.", PANEL_BANNER_PATH.name)
-        return None
-    return discord.File(PANEL_BANNER_PATH, filename="legacy-skins-banner.png")
+    """Sucht ticket-banner.png, .jpg oder .jpeg neben bot.py."""
+    for suffix in (".png", ".jpg", ".jpeg", ".webp"):
+        candidate = PANEL_BANNER_PATH.with_suffix(suffix)
+        if candidate.exists():
+            return discord.File(candidate, filename=f"legacy-skins-banner{suffix}")
+    logger.warning("ticket-banner.png/.jpg fehlt, das Panel wird ohne Bild gesendet.")
+    return None
 
 
 
@@ -1346,7 +1349,7 @@ async def post_panel(ctx: commands.Context[TicketBot]) -> None:
     )
     banner = panel_banner_file()
     if banner is not None:
-        panel.set_image(url="attachment://legacy-skins-banner.png")
+        panel.set_image(url=f"attachment://{banner.filename}")
     await ctx.send(
         embed=panel,
         view=TicketPanelView(),
@@ -1374,7 +1377,7 @@ async def post_support_panel(ctx: commands.Context[TicketBot]) -> None:
     )
     banner = panel_banner_file()
     if banner is not None:
-        panel.set_image(url="attachment://legacy-skins-banner.png")
+        panel.set_image(url=f"attachment://{banner.filename}")
     await ctx.send(
         embed=panel,
         view=SupportPanelView(),
